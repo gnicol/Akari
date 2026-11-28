@@ -135,6 +135,8 @@
     <string name="watched_of">%1$d/%2$d watched</string>
     <string name="related">Related</string>
     <string name="play">Play</string>
+    <string name="open_in_player">Open in %1$s</string>
+    <string name="playback_app">playback app</string>
     <string name="open_in_nuvio">Open in Nuvio</string>
     <string name="new_episodes">New episodes</string>
     <string name="new_episode_title">New episode: %1$s</string>
@@ -150,4 +152,16 @@
     <string name="trakt_code">On your phone or computer, go to %1$s and enter:\n\n%2$s</string>
     <string name="trakt_connected">Trakt connected</string>
     <string name="trakt_failed">Couldn’t reach Trakt. Try again later.</string>
+    <string name="watchlist_add">+ Watchlist</string>
+    <string name="watchlist_remove">− Watchlist</string>
+    <string name="watchlist_checking">Checking watchlist…</string>
+    <string name="watchlist_saving">Saving…</string>
+    <string name="watchlist_added">Saved to Trakt Watchlist</string>
+    <string name="watchlist_removed">Removed from Trakt Watchlist</string>
+    <string name="watchlist_failed">Could not update watchlist. Please try again.</string>
+    <string name="show_not_aired">Not aired yet · Premiere date to be announced</string>
+    <string name="show_premieres">Not aired yet · Premieres %1$s</string>
+    <string name="movie_unreleased">Not released yet · Date to be announced</string>
+    <string name="movie_releases">Not released yet · Releases %1$s</string>
+    <string name="episodes_unavailable">Episode information unavailable · Open in your player to check</string>
 </resources>

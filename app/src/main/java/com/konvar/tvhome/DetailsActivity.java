@@ -34,6 +34,11 @@ public class DetailsActivity extends Activity implements Rows.Listener {
     private TextView tagline;
     private TextView description;
     private Rows.RowAdapter rows;
+    private TextView watchlistButton;
+    private Boolean watchlisted;
+    private boolean watchlistBusy;
+    private String releaseMessage = "";
+    private boolean notReleased;
     /** Every aired episode by season, from the addon's meta; filled for shows only. */
     private final java.util.TreeMap<Integer, List<Catalog.Item>> seasons = new java.util.TreeMap<>();
 
@@ -116,13 +121,24 @@ public class DetailsActivity extends Activity implements Rows.Listener {
             }
         };
         play.setOnFocusChangeListener(unfold);
+        watchlistButton = findViewById(R.id.watchlistButton);
+        watchlistButton.setOnKeyListener(down);
+        watchlistButton.setOnFocusChangeListener(unfold);
+        if (Tracking.TRAKT.equals(Tracking.active(this))) {
+            watchlistButton.setVisibility(View.VISIBLE);
+            watchlistButton.setOnClickListener(v -> toggleWatchlist());
+            loadWatchlist();
+        }
         play.setOnClickListener(v -> start(playIntent()));
         // A movie stopped part-way resumes from where it was left.
         if (!"series".equals(item.type) && paused() != null) ((TextView) play).setText("Resume");
-        // Play is for movies; a show plays from its episodes, so it starts on the Seasons row instead.
-        boolean movie = !"series".equals(item.type);
-        findViewById(R.id.buttons).setVisibility(movie ? View.VISIBLE : View.GONE);
-        if (movie) play.requestFocus();
+        // Keep a route into the player even while episode metadata loads, fails, or has no aired episodes.
+        // Once an episode is known, load() replaces this label with Play/Resume SxxExx.
+        if ("series".equals(item.type)) {
+            ((TextView) play).setText(openPlayerLabel());
+        }
+        findViewById(R.id.buttons).setVisibility(View.VISIBLE);
+        play.requestFocus();
 
         RecyclerView list = findViewById(R.id.rows);
         // The page scrolls only where alignRow puts it: no jump of its own to show a focused card first.
@@ -174,6 +190,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
             android.util.Log.i("TvHomeDetails", item.id + " ready in " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
             Trakt.Details result = d;
             Net.MAIN.post(() -> {
+                updateReleaseStatus(result);
                 if (result == null) {
                     meta.setText(getString("series".equals(item.type) ? R.string.type_series : R.string.type_movie));
                     return;
@@ -242,14 +259,88 @@ public class DetailsActivity extends Activity implements Rows.Listener {
                 if (!extras.networks.isEmpty()) list.add(new Rows.Row(getString(R.string.network), extras.networks));
                 if (!extras.studios.isEmpty()) list.add(new Rows.Row(getString(R.string.production), extras.studios));
                 rows.setRows(list);
-                if ("series".equals(item.type) && playEpisode != null) {
+                if ("series".equals(item.type)) {
+                    findViewById(R.id.buttons).setVisibility(View.VISIBLE);
                     findViewById(R.id.play).requestFocus();
-                } else if ("series".equals(item.type) && !list.isEmpty()) {
-                    RecyclerView rl = findViewById(R.id.rows);
-                    rl.post(() -> Rows.focusRow(rl, 0, list.get(0).lastFocus));
                 }
             });
         }).start();
+    }
+
+    private String openPlayerLabel() {
+        String pkg = Player.pkg(this);
+        String label = Player.candidates(this).get(pkg);
+        return getString(R.string.open_in_player, label != null ? label : getString(R.string.playback_app));
+    }
+
+    private void updateReleaseStatus(Trakt.Details details) {
+        boolean series = "series".equals(item.type);
+        ReleaseInfo release = details != null ? details.release : null;
+        notReleased = release != null && release.upcoming(System.currentTimeMillis()) && (!series || seasons.isEmpty());
+        if (notReleased) {
+            ((TextView) findViewById(R.id.play)).setText(openPlayerLabel());
+            String date = "";
+            if (release.at() > 0 && release.date.length() >= 10) {
+                date = java.time.LocalDate.parse(release.date.substring(0, 10)).format(
+                        java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.getDefault()));
+            }
+            releaseMessage = date.isEmpty() ? getString(series ? R.string.show_not_aired : R.string.movie_unreleased)
+                    : getString(series ? R.string.show_premieres : R.string.movie_releases, date);
+        } else {
+            releaseMessage = series && seasons.isEmpty() ? getString(R.string.episodes_unavailable) : "";
+        }
+        showReleaseStatus();
+    }
+
+    private void showReleaseStatus() {
+        TextView status = findViewById(R.id.releaseStatus);
+        status.setText(releaseMessage);
+        status.setVisibility(previewing == null && !releaseMessage.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadWatchlist() {
+        watchlistBusy = true;
+        watchlistButton.setEnabled(false);
+        watchlistButton.setText(R.string.watchlist_checking);
+        Context app = getApplicationContext();
+        Net.IO.execute(() -> {
+            Boolean saved = null;
+            try { saved = Watchlist.contains(app, item); } catch (Exception ignored) { }
+            Boolean result = saved;
+            Net.MAIN.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                watchlisted = result;
+                watchlistBusy = false;
+                updateWatchlistButton();
+            });
+        });
+    }
+
+    private void updateWatchlistButton() {
+        watchlistButton.setEnabled(!watchlistBusy);
+        watchlistButton.setText(watchlistBusy ? R.string.watchlist_saving
+                : Boolean.TRUE.equals(watchlisted) ? R.string.watchlist_remove : R.string.watchlist_add);
+        watchlistButton.setContentDescription(Boolean.TRUE.equals(watchlisted)
+                ? "Remove from Trakt watchlist" : "Add to Trakt watchlist");
+    }
+
+    private void toggleWatchlist() {
+        if (watchlistBusy) return;
+        boolean add = !Boolean.TRUE.equals(watchlisted);
+        watchlistBusy = true;
+        updateWatchlistButton();
+        Context app = getApplicationContext();
+        Net.IO.execute(() -> {
+            boolean ok = Watchlist.change(app, item, add);
+            Net.MAIN.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                watchlistBusy = false;
+                if (ok) watchlisted = add;
+                updateWatchlistButton();
+                Toast.makeText(this, ok ? (add ? R.string.watchlist_added : R.string.watchlist_removed)
+                        : R.string.watchlist_failed, Toast.LENGTH_SHORT).show();
+            });
+        });
     }
 
     /** Title (or its logo) and backdrop of a title: the page's own, or a related title while it has focus. */
@@ -381,6 +472,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
     private void preview(Catalog.Item it) {
         if (previewing == it) return;
         previewing = it;
+        showReleaseStatus();
         loadArt(it);
         fadeInHeader();
         String line = Catalog.metaLine(it);
@@ -406,6 +498,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
     private void endPreview() {
         if (previewing == null) return;
         previewing = null;
+        showReleaseStatus();
         loadArt(item);
         fadeInHeader();
         if (showMeta != null) meta.setText(showMeta);
@@ -654,6 +747,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
 
     /** Play: a movie starts in Nuvio; a show resumes where Continue Watching says you are, else opens the show. */
     private Intent playIntent() {
+        if (notReleased) return metaIntent();
         String pkg = Player.pkg(this);
         if (!"series".equals(item.type)) {
             Catalog.Item paused = paused();
@@ -701,16 +795,11 @@ public class DetailsActivity extends Activity implements Rows.Listener {
     private final java.util.Map<String, Trakt.EpisodeInfo> episodeInfo = new java.util.HashMap<>();
     private final java.util.Set<String> episodePending = new java.util.HashSet<>();
 
-    /** Whether this page has a Play/Resume button (movies, and shows once their episodes are known). */
-    private boolean hasPlay() {
-        return !"series".equals(item.type) || playEpisode != null;
-    }
-
-    /** Up from the first row brings the Play button back (it hides while browsing the rows). */
+    /** Up from the first row restores Play/Resume or the open-in-player fallback. */
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent e) {
         if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getKeyCode() == android.view.KeyEvent.KEYCODE_DPAD_UP
-                && alignedRow == 0 && hasPlay()) {
+                && alignedRow == 0) {
             View focus = getCurrentFocus();
             RecyclerView list = findViewById(R.id.rows);
             if (focus != null && list.findContainingItemView(focus) != null) {

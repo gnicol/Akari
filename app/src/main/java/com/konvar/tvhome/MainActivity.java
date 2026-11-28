@@ -505,7 +505,10 @@ public class MainActivity extends Activity implements Rows.Listener {
     private void loadChannels(boolean now) {
         String pkg = Player.pkg(this);
         Context app = getApplicationContext();
-        if (!now && Trakt.signedIn(this) && SystemClock.elapsedRealtime() - traktLoadedAt < 60_000 && !channelRows.isEmpty()) return;
+        android.content.SharedPreferences rowPrefs = getSharedPreferences("rows", MODE_PRIVATE);
+        long watchlistChanged = rowPrefs.getLong("watchlist_changed", 0);
+        boolean watchlistDirty = watchlistChanged != rowPrefs.getLong("watchlist_loaded", 0);
+        if (!now && !watchlistDirty && Trakt.signedIn(this) && SystemClock.elapsedRealtime() - traktLoadedAt < 60_000 && !channelRows.isEmpty()) return;
         if (channelsLoading && SystemClock.elapsedRealtime() - channelsLoadingAt < 90_000) return;
         channelsLoading = true;
         channelsLoadingAt = SystemClock.elapsedRealtime();
@@ -566,6 +569,7 @@ public class MainActivity extends Activity implements Rows.Listener {
                 if (picks != null && !picks.isEmpty()) tail.add(new Rows.Row(app.getString(R.string.for_you), picks));
                 List<Catalog.Item> saved = waitFor(savedF, "watchlist");
                 if (saved != null && !saved.isEmpty()) tail.add(new Rows.Row(app.getString(R.string.watchlist), saved));
+                if (saved != null) rowPrefs.edit().putLong("watchlist_loaded", watchlistChanged).apply();
                 java.util.LinkedHashMap<String, List<Catalog.Item>> mine = waitFor(mineF, "my lists");
                 if (mine != null) {
                     RowPrefs.setKnownLists(app, mine.keySet());

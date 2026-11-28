@@ -152,3 +152,22 @@ The title catalog and fallback artwork work without it. Home interception and re
 on each TV's separately configured helper; installing this APK alone does not configure those.
 
 For general launcher features, consult [upstream Akari](https://github.com/konvar/Akari).
+
+## Upcoming titles and watchlist
+
+Test8 adds a visible open-in-player fallback when a show's episode list is missing or
+has no aired episodes. Where title metadata supplies a future release date or explicit
+production status, details show **Not aired yet** and the premiere date (or **Date to
+be announced**). Missing metadata alone is labelled as unavailable episode information.
+
+With Trakt connected, **+ Watchlist** saves a title to Trakt; **− Watchlist** removes it.
+Saving makes the home Watchlist row visible and refreshes it on return. Upcoming now
+includes Trakt watchlisted premieres as well as shows already watched, within its
+existing next-31-days window. Watchlist keeps unstarted titles after release; Upcoming
+continues to show future airings. This does not schedule a notification or guarantee
+stream availability.
+
+Tests cover future dates, unknown metadata, stale production status, conflicting aired
+episode counts, watchlist payloads, duplicate saves, removals, not-found responses and
+HTTP failures. The installed test8 build preserves the separate Akari Test package,
+signing identity and app data.

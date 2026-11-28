@@ -106,6 +106,16 @@
                 android:textSize="12.5sp"
                 android:fontFamily="@font/outfit" />
 
+            <TextView
+                android:id="@+id/releaseStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:textColor="#FFFFD58A"
+                android:textSize="14sp"
+                android:fontFamily="@font/outfit"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/buttons"
                 android:layout_width="wrap_content"
@@ -119,6 +129,16 @@
                     android:layout_marginStart="0dp"
                     android:text="@string/play"
                     android:drawableStart="@drawable/ic_play" />
+
+                <TextView
+                    android:id="@+id/watchlistButton"
+                    style="@style/TopButton"
+                    android:layout_marginStart="12dp"
+                    android:text="@string/watchlist_add"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/trailer"

@@ -251,6 +251,8 @@ final class Tmdb {
         try {
             JSONObject m = get((movie ? "/movie/" : "/tv/") + id + "?append_to_response=credits,recommendations");
             Trakt.Details d = new Trakt.Details();
+            d.release = new ReleaseInfo(m.optString(movie ? "release_date" : "first_air_date", ""),
+                    m.optString("status", ""), -1);
             d.tmdb = id;
             StringBuilder sb = new StringBuilder(movie ? "Movie" : "TV show");
             String date = m.optString(movie ? "release_date" : "first_air_date", "");

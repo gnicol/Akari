@@ -640,8 +640,8 @@ final class Trakt {
             JSONObject show = e.optJSONObject("show");
             String imdb = show != null ? imdbOf(show) : null;
             long aired = time(e.optString("first_aired"));
-            // Only shows you have watched episodes of, not ones that are just on a watchlist.
-            if (imdb == null || !watchedShows.contains(imdb) || calendarHidden.contains(imdb)) continue;
+            // Trakt's personal calendar includes watched AND watchlisted shows, including new premieres.
+            if (imdb == null || calendarHidden.contains(imdb)) continue;
             // Once it has aired it moves to Continue Watching; Upcoming keeps only what is still to come.
             if (aired <= now) continue;
             // Already watched (it came out early somewhere): skip it, so the show's next episode shows instead.
@@ -843,6 +843,7 @@ final class Trakt {
         String meta;
         String tagline;
         String cert;
+        ReleaseInfo release;
         /** The title's TMDB id (for SeriesGraph); 0 when unknown. */
         long tmdb;
         String overview;
@@ -859,6 +860,8 @@ final class Trakt {
         JSONObject m = new JSONObject(publicGet(base + "?extended=full"));
         JSONObject mIds = m.optJSONObject("ids");
         Details d = new Details();
+        d.release = new ReleaseInfo(m.optString(movie ? "released" : "first_aired", ""),
+                m.optString("status", ""), movie ? -1 : m.optInt("aired_episodes", -1));
         StringBuilder sb = new StringBuilder(movie ? "Movie" : "TV show");
         int year = m.optInt("year");
         if (year > 0) sb.append("  \u00b7  ").append(year);
@@ -1096,6 +1099,12 @@ final class Trakt {
         String token = accessToken(c);
         if (token == null) throw new IOException("signed out");
         return getArray(path, token);
+    }
+
+    static Net.Response authedPostResponse(Context c, String path, JSONObject body) throws IOException, JSONException {
+        String token = accessToken(c);
+        if (token == null) return new Net.Response(401, "");
+        return Net.json("POST", API + path, headers(token), body.toString());
     }
 
     static int authedPost(Context c, String path, JSONObject body) throws IOException, JSONException {

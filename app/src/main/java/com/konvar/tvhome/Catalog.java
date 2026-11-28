@@ -204,6 +204,7 @@ final class Catalog {
                     java.nio.charset.StandardCharsets.UTF_8)).optJSONObject("meta");
             if (m == null) return null;
             Trakt.Details d = new Trakt.Details();
+            d.release = new ReleaseInfo(m.optString("released", m.optString("premiered", "")), "", -1);
             StringBuilder sb = new StringBuilder(movie ? "Movie" : "TV show");
             String year = m.optString("releaseInfo", m.optString("year", ""));
             if (!year.isEmpty()) sb.append("  \u00b7  ").append(year);
