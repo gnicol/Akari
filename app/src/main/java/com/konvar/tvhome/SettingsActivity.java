@@ -30,7 +30,7 @@ public class SettingsActivity extends Activity {
     private static final String[] SECTIONS = {"Home rows", "API keys", "Playback", "Tracking", "Weather", "System"};
     private static final String[] SECTION_HINTS = {
             "Choose which rows appear on the home screen and in what order.",
-            "Keys for ratings and artwork. They stay on this TV only.",
+            "Keys for ratings, artwork and Claude's picks. They stay on this TV only.",
             "The app that opens and plays movies and episodes.",
             "Where Continue Watching and the watched checkmarks come from, as in Nuvio.",
             "The place shown in the weather on the home screen.",
@@ -458,6 +458,8 @@ public class SettingsActivity extends Activity {
         titles.add(getString(R.string.upcoming));
         titles.add(getString(R.string.continue_watching));
         titles.add(getString(R.string.your_apps));
+        titles.add(getString(R.string.claude_picks));
+        titles.add(getString(R.string.claude_trending));
         for (String spec : getResources().getStringArray(R.array.content_rows)) {
             Catalog.RowSpec s = Catalog.RowSpec.parse(spec);
             if (s != null) titles.add(s.title);
@@ -472,6 +474,16 @@ public class SettingsActivity extends Activity {
 
     private void buildAccounts() {
         keyCard("OMDb key", Keys.OMDB, getString(R.string.omdb_hint));
+        keyCard("Claude API key", Keys.CLAUDE, "From platform.claude.com, API keys. It turns on the Picked by Claude and "
+                + "Trending for you rows. Your Trakt history is sent to Anthropic to choose them, about once a day.");
+        if (Keys.has(Keys.CLAUDE)) {
+            String notes = Picks.notes(this).replaceAll("\\s+", " ");
+            card("About your household", notes.isEmpty()
+                            ? "Optional. A few lines for Claude, such as who watches what. Press to write them on your phone."
+                            : "\u201C" + (notes.length() > 90 ? notes.substring(0, 90).trim() + "\u2026" : notes) + "\u201D",
+                    badge(!notes.isEmpty(), notes.isEmpty() ? "Not set" : "Saved"), v -> enterNotes());
+            card("Refresh Claude's picks", Picks.status(this), chevron(), v -> refreshPicks());
+        }
         // Builds without their own Trakt / Simkl app (public releases): use yours, made at trakt.tv/oauth/applications
         // and simkl.com/settings/developer (redirect URI urn:ietf:wg:oauth:2.0:oob).
         if (BuildConfig.TRAKT_CLIENT_ID.isEmpty()) {
@@ -1018,6 +1030,53 @@ public class SettingsActivity extends Activity {
                 Net.MAIN.post(() -> Toast.makeText(this, R.string.trakt_failed, Toast.LENGTH_SHORT).show());
             }
         });
+    }
+
+    /** The household note for Claude, written on the phone in a box of several lines; a single "-" clears it. */
+    private void enterNotes() {
+        KeyServer[] server = new KeyServer[1];
+        QrDialog[] dialog = new QrDialog[1];
+        server[0] = new KeyServer("About your household", Picks.notes(this), true, value -> {
+            Picks.setNotes(this, "-".equals(value.trim()) ? "" : value);
+            if (dialog[0] != null) dialog[0].dialog.dismiss();
+            Toast.makeText(this, "Saved. Claude uses it from the next refresh.", Toast.LENGTH_SHORT).show();
+            showSection(section);
+        });
+        try {
+            String url = server[0].start(this);
+            if (url == null) {
+                Toast.makeText(this, R.string.offline, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dialog[0] = new QrDialog(this, "About your household",
+                    "For example: two adults; she loves cozy British mysteries, he likes hard sci-fi; weeknights we want "
+                            + "something under an hour. Enter a single - to clear it.", url);
+            dialog[0].status(url);
+            dialog[0].dialog.setOnDismissListener(x -> server[0].stop());
+            dialog[0].show();
+        } catch (Exception e) {
+            server[0].stop();
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Asks Claude for fresh picks now instead of waiting for the daily refresh. */
+    private void refreshPicks() {
+        if (Picks.running()) {
+            Toast.makeText(this, "Already asking Claude.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Trakt.signedIn(this)) {
+            Toast.makeText(this, "Connect Trakt first (Settings > Tracking).", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "Asking Claude. This usually takes about a minute.", Toast.LENGTH_LONG).show();
+        Picks.refreshAsync(this, ok -> {
+            Toast.makeText(getApplicationContext(), ok ? "Claude's picks are ready on Home." : "Claude's picks failed. "
+                    + "See Settings > API keys.", Toast.LENGTH_LONG).show();
+            if (!isFinishing() && !isDestroyed() && section == 1) showSection(1);
+        });
+        showSection(section);
     }
 
     /** API keys are typed on the phone: the QR code opens a one-page form served by the TV itself. */

@@ -85,7 +85,7 @@ final class RowCache {
                 .put("subtitle", it.subtitle).put("progress", it.progress).put("order", it.order)
                 .put("season", it.season).put("episode", it.episode).put("episodeTitle", it.episodeTitle)
                 .put("thumb", it.thumb).put("kind", it.kind).put("playbackId", it.playbackId)
-                .put("runtime", it.runtime).put("airs", it.airs);
+                .put("runtime", it.runtime).put("airs", it.airs).put("reason", it.reason);
         if (it.launch != null) j.put("launch", it.launch.toUri(Intent.URI_INTENT_SCHEME));
         return j;
     }
@@ -113,6 +113,7 @@ final class RowCache {
         it.playbackId = j.optLong("playbackId");
         it.runtime = j.optInt("runtime");
         it.airs = j.optLong("airs");
+        it.reason = opt(j, "reason");
         String launch = opt(j, "launch");
         if (launch != null) {
             try {

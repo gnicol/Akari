@@ -246,8 +246,10 @@ final class Updater {
             dialog.getWindow().setDimAmount(0.6f);
         }
         View content = a.findViewById(android.R.id.content);
-        content.setRenderEffect(RenderEffect.createBlurEffect(36f, 36f, Shader.TileMode.CLAMP));
-        dialog.setOnDismissListener(d -> content.setRenderEffect(null));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            content.setRenderEffect(RenderEffect.createBlurEffect(36f, 36f, Shader.TileMode.CLAMP));
+            dialog.setOnDismissListener(d -> content.setRenderEffect(null));
+        }
         dialog.show();
         install.requestFocus();
     }

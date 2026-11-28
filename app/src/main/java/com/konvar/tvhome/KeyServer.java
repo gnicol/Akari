@@ -16,8 +16,9 @@ import java.security.SecureRandom;
 import java.util.Collections;
 
 /**
- * A one-page web form on the TV for typing an API key on your phone instead of with the remote. It runs only
- * while its QR code is on screen, answers only on the home network, and only at a random secret path.
+ * A one-page web form on the TV for typing an API key (or a few lines of text) on your phone instead of with the
+ * remote. It runs only while its QR code is on screen, answers only on the home network, and only at a random
+ * secret path.
  */
 final class KeyServer {
 
@@ -27,13 +28,22 @@ final class KeyServer {
 
     private final String label;
     private final Listener listener;
+    /** A text box of several lines, filled with {@link #initial}, instead of a one-line key field. */
+    private final boolean multiline;
+    private final String initial;
     private final String secret;
     private ServerSocket socket;
     private volatile boolean running;
 
     KeyServer(String label, Listener listener) {
+        this(label, "", false, listener);
+    }
+
+    KeyServer(String label, String initial, boolean multiline, Listener listener) {
         this.label = label;
         this.listener = listener;
+        this.multiline = multiline;
+        this.initial = initial == null ? "" : initial;
         byte[] b = new byte[9];
         new SecureRandom().nextBytes(b);
         StringBuilder sb = new StringBuilder();
@@ -80,7 +90,7 @@ final class KeyServer {
                     continue;
                 }
                 if (request.startsWith("POST")) {
-                    char[] body = new char[Math.min(length, 4096)];
+                    char[] body = new char[Math.min(length, 16384)];
                     int read = 0;
                     while (read < body.length) {
                         int n = in.read(body, read, body.length - read);
@@ -104,15 +114,23 @@ final class KeyServer {
     }
 
     private String page(String message) {
+        String field = multiline
+                ? "<textarea name='key' rows='9' autofocus placeholder='A few lines about what you like to watch'>"
+                + escape(initial) + "</textarea>"
+                : "<input name='key' autofocus placeholder='Paste the key here' "
+                + "autocomplete='off' autocapitalize='off' spellcheck='false'>";
         String body = message != null ? "<p>" + message + "</p>"
-                : "<form method='post'><input name='key' autofocus placeholder='Paste the key here' "
-                + "autocomplete='off' autocapitalize='off' spellcheck='false'><button>Save on the TV</button></form>";
+                : "<form method='post'>" + field + "<button>Save on the TV</button></form>";
         return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
                 + "<title>Akari</title><style>body{font-family:system-ui,sans-serif;background:#0e0f13;color:#fff;"
-                + "margin:0;padding:28px}h1{font-size:22px}input{width:100%;box-sizing:border-box;font-size:18px;"
+                + "margin:0;padding:28px}h1{font-size:22px}input,textarea{width:100%;box-sizing:border-box;font-size:18px;font-family:inherit;"
                 + "padding:14px;border-radius:12px;border:1px solid #555;background:#1c1d22;color:#fff}button{margin-top:14px;"
                 + "width:100%;font-size:18px;padding:14px;border:0;border-radius:12px;background:#fff;color:#111}</style></head>"
                 + "<body><h1>" + label + "</h1>" + body + "</body></html>";
+    }
+
+    private static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static void reply(Socket s, String status, String html) throws Exception {

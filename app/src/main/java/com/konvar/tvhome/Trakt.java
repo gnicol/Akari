@@ -31,7 +31,7 @@ final class Trakt {
     private static final String TAG = "TvHomeTrakt";
     private static final String API = "https://api.trakt.tv";
     private static final String PREFS = "trakt";
-    private static final int UP_NEXT_SHOWS = 40;
+    private static final int UP_NEXT_SHOWS = 100;
     static final int MAX_ITEMS = Integer.MAX_VALUE;
 
     static final class DeviceCode {
@@ -1118,7 +1118,7 @@ final class Trakt {
         return time(iso);
     }
 
-    private static String publicGet(String path) throws IOException {
+    static String publicGet(String path) throws IOException {
         Map<String, String> h = new HashMap<>();
         h.put("trakt-api-version", "2");
         h.put("trakt-api-key", clientId());

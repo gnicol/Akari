@@ -92,6 +92,8 @@
     <string name="cast">Cast</string>
     <string name="for_you">For you</string>
     <string name="watchlist">Watchlist</string>
+    <string name="claude_picks" translatable="false">Picked by Claude</string>
+    <string name="claude_trending" translatable="false">Trending for you</string>
     <string name="calendar">Calendar</string>
     <string name="calendar_empty">Nothing on your calendar for the next month.</string>
     <string name="tomorrow">Tomorrow</string>

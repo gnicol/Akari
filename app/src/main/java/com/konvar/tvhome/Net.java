@@ -87,9 +87,15 @@ final class Net {
 
     static Response jsonOnce(String method, String url, java.util.Map<String, String> headers, String body)
             throws IOException {
+        return jsonOnce(method, url, headers, body, 15000);
+    }
+
+    /** Like {@link #jsonOnce(String, String, java.util.Map, String)}, waiting up to {@code readTimeoutMs} for the answer. */
+    static Response jsonOnce(String method, String url, java.util.Map<String, String> headers, String body,
+                             int readTimeoutMs) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
-        c.setReadTimeout(15000);
+        c.setReadTimeout(readTimeoutMs);
         c.setRequestMethod(method);
         c.setUseCaches(false);
         if (!headers.containsKey("Content-Type")) c.setRequestProperty("Content-Type", "application/json");

@@ -177,6 +177,8 @@ public class MainActivity extends Activity implements Rows.Listener {
         }
         contentRows.addAll(RowCache.load(this, "content"));
         tailRows = RowCache.load(this, "tail");
+        pickRows = Picks.rows(this);
+        pickVersion = Picks.version(this);
         // With "Don't keep activities" on (or after a low-memory kill), Home is rebuilt when a page it opened closes:
         // take back the card that was entered, saved when Home was left, unless that was long ago or before a reboot.
         SharedPreferences left = getSharedPreferences("home_focus", MODE_PRIVATE);
@@ -218,6 +220,7 @@ public class MainActivity extends Activity implements Rows.Listener {
         if (SystemClock.elapsedRealtime() - contentLoadedAt > REFRESH_MS || rowsChanged()) loadContent();
         loadChannels();
         checkTraktActivity();
+        showPicksIfChanged();
         Net.MAIN.removeCallbacks(activityCheck);
         Net.MAIN.postDelayed(this::checkTraktActivity, 20_000);
         // New Akari release on GitHub: asked a few seconds after Home settles (at most every six hours).
@@ -411,12 +414,16 @@ public class MainActivity extends Activity implements Rows.Listener {
     private long traktLoadedAt;
     /** For you, Watchlist and your own Trakt lists, shown after every other row. */
     private List<Rows.Row> tailRows = new ArrayList<>();
+    /** Picked by Claude and Trending for you (see {@link Picks}), and the version of them on screen. */
+    private List<Rows.Row> pickRows = new ArrayList<>();
+    private long pickVersion;
     private String traktActivity;
     /** Re-checks Trakt shortly after Home returns (Nuvio's scrobble can land a little later), then every 2 min. */
     private final Runnable activityCheck = new Runnable() {
         @Override
         public void run() {
             checkTraktActivity();
+            maybeRefreshPicks();
             Net.MAIN.postDelayed(this, 2 * 60 * 1000L);
         }
     };
@@ -467,6 +474,24 @@ public class MainActivity extends Activity implements Rows.Listener {
                 }
             });
         });
+    }
+
+    /** Asks Claude for new picks when they are a day old, Trakt is in use, and at least one of its rows is shown. */
+    private void maybeRefreshPicks() {
+        Context app = getApplicationContext();
+        if (!Picks.due(app) || !Trakt.configured() || !Trakt.signedIn(app) || !Tracking.TRAKT.equals(Tracking.active(app))) return;
+        if (RowPrefs.hidden(app, getString(R.string.claude_picks)) && RowPrefs.hidden(app, getString(R.string.claude_trending))) return;
+        Picks.refreshAsync(app, ok -> showPicksIfChanged());
+    }
+
+    /** Redraws Claude's rows after a refresh (from here or the settings), or once the key is added or removed. */
+    private void showPicksIfChanged() {
+        if (isFinishing() || isDestroyed()) return;
+        long version = Picks.version(this);
+        if (version == pickVersion) return;
+        pickVersion = version;
+        pickRows = Picks.rows(this);
+        publishRows();
     }
 
     private void loadChannels() {
@@ -808,6 +833,7 @@ public class MainActivity extends Activity implements Rows.Listener {
         boolean hadFocus = userMoved && focused != null && rowList.findContainingItemView(focused) != null;
         List<Rows.Row> all = new ArrayList<>(channelRows);
         if (!apps.isEmpty()) all.add(new Rows.Row(getString(R.string.your_apps), apps));
+        all.addAll(pickRows);
         all.addAll(contentRows);
         all.addAll(tailRows);
         // Rows switched off in the launcher's settings.
@@ -1054,6 +1080,16 @@ public class MainActivity extends Activity implements Rows.Listener {
         }
     }
 
+    /** The hero synopsis; for Claude's picks, its reason first in full white, then the synopsis. */
+    private static CharSequence heroText(Catalog.Item it) {
+        if (it.reason == null || it.reason.isEmpty()) return it.description;
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(it.reason);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFFFFF), 0, sb.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (it.description != null && !it.description.isEmpty()) sb.append('\n').append(it.description);
+        return sb;
+    }
+
     private void bindHero() {
         Object item = heroItem;
         if (item instanceof Catalog.Item && ("list".equals(((Catalog.Item) item).type)
@@ -1099,7 +1135,7 @@ public class MainActivity extends Activity implements Rows.Listener {
                 String meta = Catalog.metaLine(it);
                 heroMeta.setText(meta.isEmpty() ? type : type + "  ·  " + meta);
             }
-            heroDescription.setText(it.description);
+            heroDescription.setText(heroText(it));
             heroSynopsis.restart();
             loadHeroRatings(it);
             heroTrailer.focus(it);
@@ -1400,8 +1436,11 @@ public class MainActivity extends Activity implements Rows.Listener {
             w.setDimAmount(0.35f);
         }
         // Blur the home screen itself (cheap, our own views), so the panel reads as glass on any TV.
-        root.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(36f, 36f, android.graphics.Shader.TileMode.CLAMP));
-        dialog.setOnDismissListener(x -> root.setRenderEffect(null));
+        // RenderEffect is Android 12+: older TVs get the dim alone.
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            root.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(36f, 36f, android.graphics.Shader.TileMode.CLAMP));
+            dialog.setOnDismissListener(x -> root.setRenderEffect(null));
+        }
         panel.setAlpha(0f);
         panel.setScaleX(0.94f);
         panel.setScaleY(0.94f);

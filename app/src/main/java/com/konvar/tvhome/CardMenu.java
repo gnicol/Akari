@@ -111,8 +111,11 @@ final class CardMenu {
             dialog.getWindow().setDimAmount(0.35f);
         }
         View content = a.findViewById(android.R.id.content);
-        content.setRenderEffect(RenderEffect.createBlurEffect(36f, 36f, Shader.TileMode.CLAMP));
-        dialog.setOnDismissListener(d -> content.setRenderEffect(null));
+        // RenderEffect is Android 12+; older TVs (Fire OS 8 is Android 11) crashed here on every long press.
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            content.setRenderEffect(RenderEffect.createBlurEffect(36f, 36f, Shader.TileMode.CLAMP));
+            dialog.setOnDismissListener(d -> content.setRenderEffect(null));
+        }
         dialog.show();
         if (panel.getChildCount() > 0) {
             for (int i = 0; i < panel.getChildCount(); i++) {

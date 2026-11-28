@@ -16,12 +16,14 @@ upstream launcher can stay installed. This app uses Trakt but is not endorsed or
 
 - Trakt device-code login and renewal use `auth.trakt.tv` and omit `client_secret`.
 - A Client ID is enough to start sign-in. Failed or expired code dialogs show retry instructions.
-- Next-episode lookups cover the **40 most recently watched eligible shows**, rather than checking
+- Next-episode lookups cover the **100 most recently watched eligible shows**, rather than checking
   a lifetime of shows before displaying Continue Watching. This does not modify Trakt history.
   Older shows may lack next-episode cards and completion checkmarks in this trial.
 - A shared cooldown honors Trakt's `Retry-After` response instead of repeatedly retrying a 429.
 - Initial favorites: SmartTube stable, Stremio, Same Old Table, Premiumize, TizenTube.
   Your apps is the initial focus; Stremio opens titles and SmartTube plays trailers.
+- Optional **Picked by Claude** and **Trending for you** rows, chosen by Claude from your Trakt history.
+  See [Claude suggestions](#claude-suggestions).
 - Separate app storage and signing. Original Akari, Projectivy and CleanYourTV are not replaced.
 - Automatic upstream APK updates are disabled. Install this fork's releases manually.
 
@@ -54,6 +56,34 @@ Every TV stores its own account connection. In Akari Test:
 
 To undo the trial, restore your previous target in the Home-button helper if you changed it, then
 optionally uninstall **Akari Test**. Uninstalling removes its settings and login, not the original launcher.
+
+## Claude suggestions
+
+Two optional home rows, placed after Upcoming by default:
+
+- **Picked by Claude**: titles Claude expects you to enjoy, mostly drawn from Trakt's recommendations and
+  titles related to shows and movies you loved, plus up to six of its own choices, looked up on Trakt.
+- **Trending for you**: Trakt's trending, anticipated, box office and weekly most-watched lists, filtered
+  to the titles likely to appeal to you.
+
+Focus a card to see Claude's one-line reason above the synopsis in the hero.
+
+How it works: about once a day (20 hours after the last success; failures retry after an hour) Akari
+reads your Trakt watched history, ratings and dropped shows, and groups shows by how much of them you
+watched against what has aired (finished or rewatched, most of it, watching now, stopped part-way,
+dropped or given up after a few episodes). It sends that summary and the numbered candidate lists to
+`claude-opus-5-5` in one hand-written request (no SDK; `Claude.java`), asking for a reply in a fixed
+JSON shape. Titles you have watched, rated or dropped are always removed from the answer.
+
+Setup: Settings > API keys > **Claude API key**, entered from your phone by QR like the other keys
+(create one at platform.claude.com). Optionally add **About your household**, a few lines Claude reads
+first, useful when several people share one Trakt account. **Refresh Claude's picks** runs it now and
+shows when it last ran and roughly what that cost. Either row can be hidden or moved in Settings > Home
+rows; with both hidden, Akari stops asking Claude.
+
+Privacy and cost: when enabled, your Trakt history summary and optional household note are sent
+to Anthropic's API using your key. Requests are billed to your account. Settings shows token usage
+and an estimated cost for the last refresh; the estimate uses the prices configured in `Claude.java`.
 
 ## Build and signing
 
@@ -104,7 +134,8 @@ signed APK and checksums on that tag. Never overwrite a published release with d
 
 ## Validation and limitations
 
-Eight unit tests cover OAuth request payloads/hosts, the recent-history bound, and rate-limit cooldown.
+Unit tests cover OAuth request payloads/hosts, the recent-history bound, rate-limit cooldown, and the
+Claude suggestions' taste summary, prompt, JSON schema, request body and reply handling.
 The test3 build was verified on a Fire TV Stick 4K Max (2nd generation), Fire OS 8.1.8.5: Trakt login,
 Continue Watching, Upcoming, and matching-episode handoff to Stremio worked. Home still returned to the
 original launcher. Test4 packages the same behavior with explicit signing and build automation;

@@ -54,6 +54,8 @@ final class Catalog {
         long airs;
         /** Age rating ("PG-13", "TV-MA"); null until known, "" when there is none. */
         String cert;
+        /** Why Claude picked this title, shown in the hero above the synopsis; null for other cards. */
+        String reason;
     }
 
     /** One home row from config.xml: "Title|type|Trakt list|Cinemeta catalog" (the Trakt list may be empty). */
