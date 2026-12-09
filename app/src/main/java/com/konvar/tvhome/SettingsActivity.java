@@ -475,6 +475,16 @@ public class SettingsActivity extends Activity {
 
     private void buildAccounts() {
         keyCard("OMDb key", Keys.OMDB, getString(R.string.omdb_hint));
+        // Ratings on details pages (IMDb, Rotten Tomatoes and the rest, each with its logo). Saving it here keeps
+        // Continue Watching on the tracking service in use; only the Tracking page makes MDBList the provider.
+        keyCard("MDBList key (ratings)", Keys.MDBLIST, "Free at mdblist.com/preferences. Shows IMDb, Rotten Tomatoes and "
+                + "other scores, each with its logo, on details pages.");
+        // This fork has no built-in TMDB key: yours adds TMDB trailers, cast photos, age ratings and studios.
+        // Trailers also work without it, from Cinemeta.
+        if (BuildConfig.TMDB_API_KEY.isEmpty()) {
+            keyCard("TMDB key (trailers, cast, age ratings)", Keys.TMDB, "Free API key (v3 auth) from "
+                    + "themoviedb.org/settings/api. Optional: trailers also come from Cinemeta without it.");
+        }
         keyCard("Claude API key", Keys.CLAUDE, "From platform.claude.com, API keys. It turns on the Picked by Claude and "
                 + "Trending for you rows. Your Trakt history is sent to Anthropic to choose them, about once a day.");
         if (Keys.has(Keys.CLAUDE)) {

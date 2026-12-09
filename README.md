@@ -1,6 +1,6 @@
 # Akari Test
 
-Personal, unofficial fork of [konvar/Akari](https://github.com/konvar/Akari), based on **v0.8.2**.
+Personal, unofficial fork of [konvar/Akari](https://github.com/konvar/Akari), based on **v0.9.2**.
 It adds Trakt device sign-in for apps without a Client Secret and keeps a separate package so the
 upstream launcher can stay installed. This app uses Trakt but is not endorsed or certified by Trakt.
 
@@ -24,6 +24,10 @@ upstream launcher can stay installed. This app uses Trakt but is not endorsed or
   Your apps is the initial focus; Stremio opens titles and SmartTube plays trailers.
 - Optional **Picked by Claude** and **Trending for you** rows, chosen by Claude from your Trakt history.
   See [Claude suggestions](#claude-suggestions).
+- Trailers work without a TMDB key: the Trailer button falls back to Cinemeta's trailer list.
+- Settings > API keys has **MDBList key (ratings)**, for IMDb, Rotten Tomatoes and other scores with
+  their logos, without making MDBList the Continue Watching provider, and an optional **TMDB key**
+  (this fork has no built-in one) for cast photos, age ratings and TMDB trailers.
 - Separate app storage and signing. Original Akari, Projectivy and CleanYourTV are not replaced.
 - Automatic upstream APK updates are disabled. Install this fork's releases manually.
 

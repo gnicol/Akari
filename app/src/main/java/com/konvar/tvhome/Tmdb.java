@@ -88,32 +88,72 @@ final class Tmdb {
         return cert;
     }
 
-    /** YouTube key of the official trailer (else any trailer or teaser); null when there is none. */
+    /**
+     * YouTube key of the official trailer (else any trailer or teaser); null when there is none. TMDB first when a
+     * key is set, then Cinemeta's trailer list, which needs no key, so builds without TMDB still get trailers.
+     */
     static String trailer(String imdb, boolean movie) {
-        if (imdb == null) return null;
+        if (imdb == null || !imdb.startsWith("tt")) return null;
         String cached = TRAILERS.get(imdb);
         if (cached != null) return cached.isEmpty() ? null : cached;
-        long id = id(imdb, movie);
-        if (id == 0) return null;
         String best = "";
-        try {
-            JSONArray v = get("/" + (movie ? "movie" : "tv") + "/" + id + "/videos").optJSONArray("results");
-            int score = -1;
-            for (int i = 0; v != null && i < v.length(); i++) {
-                JSONObject o = v.getJSONObject(i);
-                if (!"YouTube".equals(o.optString("site"))) continue;
-                String type = o.optString("type");
-                int s = ("Trailer".equals(type) ? 4 : "Teaser".equals(type) ? 2 : 0) + (o.optBoolean("official") ? 1 : 0);
-                if (s > score) {
-                    score = s;
-                    best = o.optString("key");
+        boolean failed = false;
+        long id = id(imdb, movie);
+        if (id != 0) {
+            try {
+                JSONArray v = get("/" + (movie ? "movie" : "tv") + "/" + id + "/videos").optJSONArray("results");
+                int score = -1;
+                for (int i = 0; v != null && i < v.length(); i++) {
+                    JSONObject o = v.getJSONObject(i);
+                    if (!"YouTube".equals(o.optString("site"))) continue;
+                    String type = o.optString("type");
+                    int s = ("Trailer".equals(type) ? 4 : "Teaser".equals(type) ? 2 : 0) + (o.optBoolean("official") ? 1 : 0);
+                    if (s > score) {
+                        score = s;
+                        best = o.optString("key");
+                    }
                 }
+            } catch (Exception e) {
+                failed = true;
             }
-        } catch (Exception e) {
-            return null;
         }
-        TRAILERS.put(imdb, best);
+        if (best.isEmpty() && Keys.app != null) {
+            try {
+                String addon = Keys.app.getString(R.string.addon_url);
+                JSONObject meta = new JSONObject(new String(Net.get(addon + "/meta/" + (movie ? "movie" : "series") + "/"
+                        + imdb + ".json"), StandardCharsets.UTF_8)).optJSONObject("meta");
+                best = cinemetaTrailer(meta);
+                failed = false;
+            } catch (Exception e) {
+                failed = true;
+            }
+        }
+        // A network failure is not remembered as "no trailer", so the next details page tries again.
+        if (!failed || !best.isEmpty()) TRAILERS.put(imdb, best);
         return best.isEmpty() ? null : best;
+    }
+
+    /** The first YouTube trailer in a Cinemeta meta object (else its first video of any type); "" when none. */
+    static String cinemetaTrailer(JSONObject meta) {
+        if (meta == null) return "";
+        JSONArray t = meta.optJSONArray("trailers");
+        String any = "";
+        for (int i = 0; t != null && i < t.length(); i++) {
+            JSONObject o = t.optJSONObject(i);
+            String key = o != null ? o.optString("source", "") : "";
+            if (!key.matches("[A-Za-z0-9_-]{6,20}")) continue;
+            if ("Trailer".equalsIgnoreCase(o.optString("type"))) return key;
+            if (any.isEmpty()) any = key;
+        }
+        if (any.isEmpty()) {
+            JSONArray s = meta.optJSONArray("trailerStreams");
+            for (int i = 0; s != null && i < s.length() && any.isEmpty(); i++) {
+                JSONObject o = s.optJSONObject(i);
+                String key = o != null ? o.optString("ytId", "") : "";
+                if (key.matches("[A-Za-z0-9_-]{6,20}")) any = key;
+            }
+        }
+        return any;
     }
 
     /** What TMDB adds to a details page: networks (shows), production companies and the movie's collection. */
