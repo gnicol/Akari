@@ -167,7 +167,9 @@ public class MainActivity extends Activity implements Rows.Listener {
         }
 
         // Last session's rows and checkmarks first, so Home is complete at once; fresh data follows.
-        channelRows = RowCache.load(this, "continue");
+        Startup.Saved saved = Startup.take(this);
+        Trakt.watchedIds = saved.watched;
+        channelRows = saved.continueRows;
         // Paused titles known at once (details pages show Resume) until the provider has answered again.
         for (Rows.Row r : channelRows) {
             if (!r.title.equals(getString(R.string.continue_watching)) || !Trakt.lastContinueWatching.isEmpty()) continue;
@@ -175,8 +177,8 @@ public class MainActivity extends Activity implements Rows.Listener {
             for (Object o : r.items) if (o instanceof Catalog.Item) cached.add((Catalog.Item) o);
             Trakt.lastContinueWatching = cached;
         }
-        contentRows.addAll(RowCache.load(this, "content"));
-        tailRows = RowCache.load(this, "tail");
+        contentRows.addAll(saved.contentRows);
+        tailRows = saved.tailRows;
         pickRows = Picks.rows(this);
         pickVersion = Picks.version(this);
         // With "Don't keep activities" on (or after a low-memory kill), Home is rebuilt when a page it opened closes:
@@ -189,7 +191,6 @@ public class MainActivity extends Activity implements Rows.Listener {
             leftItemKey = left.getString("item", null);
         }
         left.edit().clear().apply();
-        Trakt.watchedIds = RowCache.loadIds(this, "watched");
         for (Rows.Row r : channelRows) {
             if (!r.title.equals(getString(R.string.continue_watching))) continue;
             List<Catalog.Item> cw = new ArrayList<>();
@@ -217,6 +218,8 @@ public class MainActivity extends Activity implements Rows.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        // The remote-button / voice service: back on if an update (or Android) switched it off.
+        A11yGuard.ensure(this);
         if (SystemClock.elapsedRealtime() - contentLoadedAt > REFRESH_MS || rowsChanged()) loadContent();
         loadChannels();
         checkTraktActivity();
@@ -230,8 +233,9 @@ public class MainActivity extends Activity implements Rows.Listener {
         // Also retry when the first try failed, e.g. at boot before Wi-Fi was up.
         applyTopBar();
         if (weather == null || SystemClock.elapsedRealtime() - weatherLoadedAt > 30 * 60 * 1000L) loadWeather();
-        // The memory cache was dropped while Home was hidden; redraw what is on screen from the disk cache.
-        adapter.notifyDataSetChanged();
+        // Pictures may have left the memory cache while Home was hidden: then redraw the cards (from the disk
+        // cache). When nothing left, the rows are already right and coming back costs no rebind at all.
+        if (ImageLoader.evictions() != evictionsAtStop) adapter.notifyDataSetChanged();
         if (heroItem != null) bindHero();
         // Coming back from a details page or an app: the entered card keeps focus, not Continue Watching.
         // Redrawing the rows drops focus and Android hands it to the first card it finds, so the card saved
@@ -270,9 +274,14 @@ public class MainActivity extends Activity implements Rows.Listener {
         Net.MAIN.removeCallbacks(activityCheck);
     }
 
+    /** ImageLoader.evictions() when Home was left (onResume redraws the cards only if pictures were dropped). */
+    private int evictionsAtStop = -1;
+
     @Override
     protected void onStop() {
         visible = false;
+        leftAt = SystemClock.elapsedRealtime();
+        evictionsAtStop = ImageLoader.evictions();
         super.onStop();
         heroImage.setImageDrawable(null);
     }
@@ -280,7 +289,7 @@ public class MainActivity extends Activity implements Rows.Listener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) ImageLoader.trim();
+        if (level >= TRIM_MEMORY_UI_HIDDEN) ImageLoader.trim(this);
     }
 
     private StorageNotice storageNotice;
@@ -430,6 +439,8 @@ public class MainActivity extends Activity implements Rows.Listener {
     private TextView weatherButton;
     /** True while the home screen is shown: Assistant voice that is not a play request becomes a search. */
     static volatile boolean visible;
+    /** When Home last went out of sight (elapsedRealtime), for voice started from it (InputKeyService). */
+    static volatile long leftAt;
     private Weather.Report weather;
     private long weatherLoadedAt;
     private boolean channelsLoading;
@@ -561,6 +572,8 @@ public class MainActivity extends Activity implements Rows.Listener {
                         !traktRows ? null : side.submit(() -> TraktActions.myLists(app));
                 side.shutdown();
                 List<Catalog.Item> soon = waitFor(soonF, "upcoming");
+                // Simkl, MDBList and the Nuvio account: Upcoming comes from the watched episodes (Episodes).
+                if (!traktRows && !Tracking.lastUpcoming.isEmpty()) soon = new ArrayList<>(Tracking.lastUpcoming);
                 if (soon != null) rows.add(new Rows.Row(app.getString(R.string.upcoming), soon));
                 if (!trakt.isEmpty()) rows.add(new Rows.Row(app.getString(R.string.continue_watching), trakt));
                 // For you, Watchlist and your own lists: kept for the end of the home screen.
@@ -656,7 +669,7 @@ public class MainActivity extends Activity implements Rows.Listener {
             pill.setTextColor(0xFFFFFFFF);
             pill.setTextSize(14);
             pill.setTypeface(getResources().getFont(R.font.outfit));
-            pill.setFontVariationSettings("'wght' 500");
+            Fonts.weight(pill, 500);
             int h = Rows.px(this, 18), v = Rows.px(this, 9);
             pill.setPadding(h, v, h, v);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -747,7 +760,7 @@ public class MainActivity extends Activity implements Rows.Listener {
             if (x.size() != y.size()) return false;
             for (int j = 0; j < x.size(); j++) {
                 Catalog.Item p = (Catalog.Item) x.get(j), q = (Catalog.Item) y.get(j);
-                if (!p.name.equals(q.name) || p.progress != q.progress
+                if (!p.name.equals(q.name) || p.progress != q.progress || p.episodesLeft != q.episodesLeft
                         || !String.valueOf(p.subtitle).equals(String.valueOf(q.subtitle))) return false;
             }
         }
@@ -838,6 +851,8 @@ public class MainActivity extends Activity implements Rows.Listener {
         List<Rows.Row> all = new ArrayList<>(channelRows);
         if (!apps.isEmpty()) all.add(new Rows.Row(getString(R.string.your_apps), apps));
         all.addAll(pickRows);
+        // Spotlight: tiles that open picks shaped by your taste (works without any account or AI key).
+        all.add(new Rows.Row(Spotlight.ROW, Spotlight.tiles(this)));
         all.addAll(contentRows);
         all.addAll(tailRows);
         // Rows switched off in the launcher's settings.
@@ -955,6 +970,19 @@ public class MainActivity extends Activity implements Rows.Listener {
      * A smooth fade driven by the display's frames, so it runs even with Android's animations switched off in the
      * developer options; eased in and out.
      */
+    /**
+     * The hero's two gradient fades only blend the backdrop into the page. With no backdrop showing (and no
+     * trailer added to the hero box) they would still be filled on every frame, so they are hidden instead.
+     */
+    private void syncHeroFades() {
+        android.view.ViewGroup box = (android.view.ViewGroup) heroImage.getParent();
+        boolean show = heroImage.getAlpha() > 0f || box.getChildCount() > 3;
+        int vis = show ? View.VISIBLE : View.INVISIBLE;
+        View left = findViewById(R.id.fadeLeft), bottom = findViewById(R.id.fadeBottom);
+        if (left.getVisibility() != vis) left.setVisibility(vis);
+        if (bottom.getVisibility() != vis) bottom.setVisibility(vis);
+    }
+
     private void fade(View v, float to, long ms) {
         Object old = v.getTag(R.id.fade_anim);
         if (old instanceof android.view.Choreographer.FrameCallback) {
@@ -970,6 +998,7 @@ public class MainActivity extends Activity implements Rows.Listener {
                 float p = Math.min(1f, (now - t0[0]) / 1e6f / ms);
                 float eased = (float) (0.5 - 0.5 * Math.cos(Math.PI * p));
                 v.setAlpha(from + (to - from) * eased);
+                if (v == heroImage) syncHeroFades();
                 if (p < 1f) android.view.Choreographer.getInstance().postFrameCallback(this);
                 else v.setTag(R.id.fade_anim, null);
             }
@@ -1044,14 +1073,26 @@ public class MainActivity extends Activity implements Rows.Listener {
     }
 
     private final Runnable prefetch = () -> {
+        if (FocusPace.quick()) return;
         if (heroItem instanceof Catalog.Item) DetailsPrefetch.get(this, (Catalog.Item) heroItem);
+    };
+
+    /** The row whose neighbours below were last made ready. */
+    private int preparedRow = -1;
+
+    private final Runnable prepareBelow = () -> {
+        int r = preparedRow;
+        if (r < 0 || FocusPace.quick()) return;
+        for (int d = 1; d <= 2 && r + d < adapter.getItemCount(); d++) Prefetch.row(this, adapter.get(r + d));
     };
 
     @Override
     public void onItemFocused(Object item, int row) {
+        // While a key is held, lookups wait until focus settles (FocusPace).
+        long extra = FocusPace.step();
         // A title that stays under focus for a moment gets its details page fetched ahead.
         rowList.removeCallbacks(prefetch);
-        rowList.postDelayed(prefetch, 350);
+        rowList.postDelayed(prefetch, 350 + extra);
         Rows.Row focusedIn = row >= 0 ? adapter.get(row) : null;
         if (userMoved && focusedIn != null && leftRowTitle == null) {
             lastRowTitle = focusedIn.title;
@@ -1059,7 +1100,13 @@ public class MainActivity extends Activity implements Rows.Listener {
         }
         heroItem = item;
         heroImage.removeCallbacks(showHero);
-        heroImage.postDelayed(showHero, 220);
+        heroImage.postDelayed(showHero, 220 + extra);
+        // On a new row, the rows below get their card images and hero art ready before Down reaches them.
+        if (row >= 0 && row != preparedRow) {
+            preparedRow = row;
+            rowList.removeCallbacks(prepareBelow);
+            rowList.postDelayed(prepareBelow, 400 + extra);
+        }
         // Only scroll the page when the row changes; moving along a row must not restart a vertical scroll.
         // The top row is always scrolled fully up, whichever way focus arrived (Up, Down from Search, Back).
         // Before the first key press, focus moves are the launcher's own (start-up), and goToTop places the rows.
@@ -1097,7 +1144,7 @@ public class MainActivity extends Activity implements Rows.Listener {
     private void bindHero() {
         Object item = heroItem;
         if (item instanceof Catalog.Item && ("list".equals(((Catalog.Item) item).type)
-                || "more".equals(((Catalog.Item) item).type))) {
+                || "more".equals(((Catalog.Item) item).type) || "spotlight".equals(((Catalog.Item) item).type))) {
             // Lists and "Show more" have no artwork: just their name and line in the hero.
             heroTrailer.focus(null);
             Catalog.Item it = (Catalog.Item) item;
@@ -1109,6 +1156,23 @@ public class MainActivity extends Activity implements Rows.Listener {
             heroDescription.setText(it.description);
             heroSynopsis.restart();
             heroRatings.setVisibility(View.GONE);
+            if ("spotlight".equals(it.type) && it.thumb != null) {
+                // Spotlight tiles: their picture fills the hero, with the page colour taken from it.
+                if (!sameUrl(it.thumb)) {
+                    heroImage.setAlpha(0f);
+                syncHeroFades();
+                    ImageLoader.load(heroImage, it.thumb, Prefetch.heroW(this), Prefetch.heroH(this), false, () -> {
+                        if (heroItem != it) return;
+                        android.graphics.drawable.Drawable d = heroImage.getDrawable();
+                        if (d instanceof BitmapDrawable) {
+                            fade(heroImage, 1f, 380);
+                            setAmbient(ImageLoader.ambient(((BitmapDrawable) d).getBitmap(), baseColor));
+                            adaptTopBar(((BitmapDrawable) d).getBitmap());
+                        }
+                    });
+                }
+                return;
+            }
             fade(heroImage, 0f, 320);
             heroImage.setTag(R.id.image_url, null);
             return;
@@ -1165,6 +1229,7 @@ public class MainActivity extends Activity implements Rows.Listener {
 
             if (!sameUrl(it.background)) {
                 heroImage.setAlpha(0f);
+                syncHeroFades();
                 ImageLoader.load(heroImage, it.background, Prefetch.heroW(this), Prefetch.heroH(this), false, () -> {
                     if (heroItem != it) return;
                     android.graphics.drawable.Drawable d = heroImage.getDrawable();

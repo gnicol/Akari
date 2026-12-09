@@ -56,6 +56,8 @@ final class Catalog {
         String cert;
         /** Why Claude picked this title, shown in the hero above the synopsis; null for other cards. */
         String reason;
+        /** Show cards on Continue Watching: aired episodes from this one to the end (0 unknown). */
+        int episodesLeft;
     }
 
     /** One home row from config.xml: "Title|type|Trakt list|Cinemeta catalog" (the Trakt list may be empty). */

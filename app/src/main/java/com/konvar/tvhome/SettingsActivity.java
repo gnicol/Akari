@@ -464,6 +464,7 @@ public class SettingsActivity extends Activity {
             Catalog.RowSpec s = Catalog.RowSpec.parse(spec);
             if (s != null) titles.add(s.title);
         }
+        titles.add(Spotlight.ROW);
         titles.add(getString(R.string.for_you));
         titles.add(getString(R.string.watchlist));
         titles.addAll(RowPrefs.knownLists(this));
@@ -484,6 +485,9 @@ public class SettingsActivity extends Activity {
                     badge(!notes.isEmpty(), notes.isEmpty() ? "Not set" : "Saved"), v -> enterNotes());
             card("Refresh Claude's picks", Picks.status(this), chevron(), v -> refreshPicks());
         }
+        // Optional: Spotlight's "Ask" tile and AI picks. Spotlight works without it.
+        keyCard("Gemini key (Spotlight)", Keys.GEMINI,
+                "Optional. Scan with your phone and paste a free key from aistudio.google.com/apikey. Adds \"Ask Spotlight\" and AI picks.");
         // Builds without their own Trakt / Simkl app (public releases): use yours, made at trakt.tv/oauth/applications
         // and simkl.com/settings/developer (redirect URI urn:ietf:wg:oauth:2.0:oob).
         if (BuildConfig.TRAKT_CLIENT_ID.isEmpty()) {
@@ -1116,7 +1120,7 @@ public class SettingsActivity extends Activity {
         t.setTextColor(color);
         t.setTypeface(getResources().getFont(R.font.outfit));
         // The variable font starts at its thinnest weight: regular text gets 400 so it stays readable on a TV.
-        t.setFontVariationSettings(medium ? "'wght' 500" : "'wght' 400");
+        Fonts.weight(t, medium ? 500 : 400);
         return t;
     }
 

@@ -28,3 +28,6 @@ release-output/
 # Python build-tool cache
 __pycache__/
 *.pyc
+# Research notes and reports (local only)
+research_notes/
+reports/

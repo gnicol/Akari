@@ -47,7 +47,8 @@ public class DetailsActivity extends Activity implements Rows.Listener {
         if (!(o instanceof Catalog.Item)) return false;
         Catalog.Item it = (Catalog.Item) o;
         if (it.id == null || !it.id.startsWith("tt") || "list".equals(it.type) || "more".equals(it.type)
-                || "season".equals(it.type) || "episode".equals(it.type) || "person".equals(it.type)) return false;
+                || "season".equals(it.type) || "episode".equals(it.type) || "person".equals(it.type)
+                || "guide".equals(it.type) || "comment".equals(it.type)) return false;
         c.startActivity(intent(c, it));
         return true;
     }
@@ -159,7 +160,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) ImageLoader.trim();
+        if (level >= TRIM_MEMORY_UI_HIDDEN) ImageLoader.trim(this);
     }
 
     private void load() {
@@ -172,7 +173,8 @@ public class DetailsActivity extends Activity implements Rows.Listener {
             int[] start = {-1};
             if ("series".equals(item.type) && entry != null) {
                 start[0] = loadEpisodes(DetailsPrefetch.await(entry.progress), DetailsPrefetch.await(entry.meta));
-                graph = SeriesGraph.show(d != null ? d.tmdb : 0);
+                java.util.Map<Integer, java.util.Map<Integer, SeriesGraph.Episode>> g0 = DetailsPrefetch.await(entry.graph);
+                graph = g0 != null ? g0 : SeriesGraph.show(d != null ? d.tmdb : 0);
                 // Stills and synopses Cinemeta lacks come from SeriesGraph (TMDB data).
                 for (java.util.Map.Entry<Integer, List<Catalog.Item>> se : seasons.entrySet()) {
                     java.util.Map<Integer, SeriesGraph.Episode> g = graph.get(se.getKey());
@@ -185,8 +187,12 @@ public class DetailsActivity extends Activity implements Rows.Listener {
                     }
                 }
             }
-            String trailerKey = Tmdb.trailer(item.id, !"series".equals(item.type));
-            Tmdb.Extras extras = Tmdb.extras(item.id, !"series".equals(item.type));
+            // Parental guide, comments, trailer and extras: started with the rest while the title had focus.
+            boolean movie = !"series".equals(item.type);
+            String trailerKey = entry != null ? DetailsPrefetch.await(entry.trailer) : Tmdb.trailer(item.id, movie);
+            Tmdb.Extras extras = entry != null ? DetailsPrefetch.await(entry.extras) : Tmdb.extras(item.id, movie);
+            List<Catalog.Item> guide = entry != null ? DetailsPrefetch.await(entry.guide) : ParentalGuide.load(item.id);
+            List<Catalog.Item> comments = entry != null ? DetailsPrefetch.await(entry.comments) : Comments.load(item.id, movie);
             android.util.Log.i("TvHomeDetails", item.id + " ready in " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
             Trakt.Details result = d;
             Net.MAIN.post(() -> {
@@ -248,6 +254,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
                     list.add(episodeRow(s));
                     list.get(0).lastFocus = new ArrayList<>(seasons.keySet()).indexOf(s);
                 }
+                if (guide != null && !guide.isEmpty()) list.add(new Rows.Row("Parental guide", guide));
                 if (!result.cast.isEmpty()) list.add(new Rows.Row(getString(R.string.cast), result.cast));
                 // The movie's collection (named after it, in release order), as in Nuvio, before related titles.
                 if (extras.collection.size() > 1) {
@@ -255,6 +262,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
                             extras.collection));
                 }
                 if (!result.related.isEmpty()) list.add(new Rows.Row(getString(R.string.related), result.related));
+                if (comments != null && !comments.isEmpty()) list.add(new Rows.Row("Comments on Trakt", comments));
                 // Network and production companies: logos on white cards that open their titles.
                 if (!extras.networks.isEmpty()) list.add(new Rows.Row(getString(R.string.network), extras.networks));
                 if (!extras.studios.isEmpty()) list.add(new Rows.Row(getString(R.string.production), extras.studios));
@@ -598,69 +606,22 @@ public class DetailsActivity extends Activity implements Rows.Listener {
         title.setTextColor(0xFFFFFFFF);
         title.setTextSize(22);
         title.setTypeface(getResources().getFont(R.font.outfit));
-        title.setFontVariationSettings("'wght' 500");
+        Fonts.weight(title, 500);
         panel.addView(title);
         TextView line = new TextView(this);
         line.setTextColor(0xB3FFFFFF);
         line.setTextSize(13);
         line.setTypeface(getResources().getFont(R.font.outfit));
-        line.setFontVariationSettings("'wght' 400");
+        Fonts.weight(line, 400);
         line.setPadding(0, Rows.px(this, 6), 0, Rows.px(this, 14));
         line.setText("Move over an episode to see its name");
         panel.addView(line);
-        LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        int cell = Rows.px(this, 44), gap = Rows.px(this, 4);
-        View first = null;
-        for (java.util.Map.Entry<Integer, java.util.Map<Integer, SeriesGraph.Episode>> s : graph.entrySet()) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            TextView label = new TextView(this);
-            label.setText("S" + s.getKey());
-            label.setTextColor(0xCCFFFFFF);
-            label.setTextSize(13);
-            label.setTypeface(getResources().getFont(R.font.outfit));
-            label.setFontVariationSettings("'wght' 500");
-            row.addView(label, new LinearLayout.LayoutParams(Rows.px(this, 40), cell));
-            label.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            for (SeriesGraph.Episode e : s.getValue().values()) {
-                TextView c = new TextView(this);
-                c.setGravity(android.view.Gravity.CENTER);
-                c.setText(e.rating > 0 ? String.format(java.util.Locale.US, "%.1f", e.rating) : "–");
-                c.setTextSize(12);
-                c.setTextColor(e.rating >= 7 && e.rating < 8 ? 0xFF111111 : 0xFFFFFFFF);
-                c.setTypeface(getResources().getFont(R.font.outfit));
-                c.setFontVariationSettings("'wght' 600");
-                android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-                android.graphics.drawable.GradientDrawable lit = new android.graphics.drawable.GradientDrawable();
-                lit.setCornerRadius(Rows.px(this, 8));
-                lit.setColor(ratingColor(e.rating));
-                lit.setStroke(Rows.px(this, 3), 0xFFFFFFFF);
-                android.graphics.drawable.GradientDrawable plain = new android.graphics.drawable.GradientDrawable();
-                plain.setCornerRadius(Rows.px(this, 8));
-                plain.setColor(ratingColor(e.rating));
-                bg.addState(new int[]{android.R.attr.state_focused}, lit);
-                bg.addState(new int[]{}, plain);
-                c.setBackground(bg);
-                c.setFocusable(true);
-                String text = "S" + e.season + " E" + e.number + (e.name.isEmpty() ? "" : "  \u00b7  " + e.name)
-                        + (e.rating > 0 ? "  \u00b7  " + String.format(java.util.Locale.US, "%.1f", e.rating) : "")
-                        + (e.votes > 0 ? "  (" + e.votes + " votes)" : "");
-                c.setOnFocusChangeListener((v, has) -> {
-                    if (has) line.setText(text);
-                });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cell, cell);
-                lp.setMargins(gap, gap, gap, gap);
-                row.addView(c, lp);
-                if (first == null) first = c;
-            }
-            grid.addView(row);
-        }
-        android.widget.HorizontalScrollView h = new android.widget.HorizontalScrollView(this);
-        h.addView(grid);
-        android.widget.ScrollView v = new android.widget.ScrollView(this);
-        v.addView(h);
-        panel.addView(v, new LinearLayout.LayoutParams(-1, Math.min(Rows.px(this, 380), graph.size() * (cell + 2 * gap) + Rows.px(this, 8))));
+        // One view draws the whole grid (only the cells in sight), instead of a view per episode.
+        RatingsChart chart = new RatingsChart(this, graph);
+        chart.setOnSelect(e -> line.setText("S" + e.season + " E" + e.number + (e.name.isEmpty() ? "" : "  ·  " + e.name)
+                + (e.rating > 0 ? "  ·  " + String.format(java.util.Locale.US, "%.1f", e.rating) : "")
+                + (e.votes > 0 ? "  (" + e.votes + " votes)" : "")));
+        panel.addView(chart, new LinearLayout.LayoutParams(-1, -2));
         d.setContentView(panel);
         android.view.Window w = d.getWindow();
         if (w != null) {
@@ -670,18 +631,9 @@ public class DetailsActivity extends Activity implements Rows.Listener {
             w.setDimAmount(0.6f);
         }
         d.show();
-        if (first != null) first.requestFocus();
+        chart.requestFocus();
     }
 
-    /** Red under 6, orange, yellow-green, green, deep green from 9. */
-    private static int ratingColor(double r) {
-        if (r <= 0) return 0xFF3F3F46;
-        if (r >= 9) return 0xFF1B7F3B;
-        if (r >= 8) return 0xFF43A047;
-        if (r >= 7) return 0xFFC0CA33;
-        if (r >= 6) return 0xFFFB8C00;
-        return 0xFFE53935;
-    }
 
     /** This title in Continue Watching with a saved position (paused part-way), from any tracking provider. */
     private Catalog.Item paused() {
@@ -837,7 +789,7 @@ public class DetailsActivity extends Activity implements Rows.Listener {
         if (row >= 0 && row != alignedRow) {
             // Only when focus changes rows: moving along a row must not move the page.
             alignedRow = row;
-            if ("company".equals(type)) {
+            if ("company".equals(type) || "guide".equals(type)) {
                 // Network and Production are short logo rows: the page only scrolls as far as needed to show
                 // them and fades nothing, so the rows above (and the other logo row) stay on screen.
                 list.post(() -> list.post(() -> showWhole(list, row)));
@@ -848,10 +800,44 @@ public class DetailsActivity extends Activity implements Rows.Listener {
         }
         autoScrollSynopsis();
         String t = o instanceof Catalog.Item ? ((Catalog.Item) o).type : null;
-        if (o instanceof Catalog.Item && !"person".equals(t) && !"company".equals(t) && !"season".equals(t) && !"episode".equals(t)) {
+        if (o instanceof Catalog.Item && !"person".equals(t) && !"company".equals(t) && !"season".equals(t) && !"episode".equals(t)
+                && !"guide".equals(t) && !"comment".equals(t)) {
             ambient.fromCache(((Catalog.Item) o).poster + '@' + Rows.px(this, 100));
         }
 
+    }
+
+    /** A Trakt comment in full (spoilers included, since opening it is asking to read it), scrolled with the D-pad. */
+    private void showComment(Catalog.Item c) {
+        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = Rows.px(this, 48);
+        panel.setPadding(pad * 2, pad, pad * 2, pad);
+        panel.setBackgroundColor(0xF0101014);
+        TextView by = new TextView(this);
+        by.setText(c.name);
+        by.setTextColor(0xFFFFFFFF);
+        by.setTextSize(18f);
+        panel.addView(by);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFocusable(true);
+        TextView body = new TextView(this);
+        body.setText(c.description.replace("[spoiler]", "").replace("[/spoiler]", ""));
+        body.setTextColor(0xDDFFFFFF);
+        body.setTextSize(16f);
+        body.setLineSpacing(0, 1.25f);
+        body.setPadding(0, Rows.px(this, 16), 0, Rows.px(this, 16));
+        scroll.addView(body);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView hint = new TextView(this);
+        hint.setText("Back to close");
+        hint.setTextColor(0x80FFFFFF);
+        hint.setTextSize(12f);
+        panel.addView(hint);
+        d.setContentView(panel);
+        d.show();
+        scroll.requestFocus();
     }
 
     /** The focused episode's line, Trakt rating and synopsis in place of the show's. */
@@ -918,6 +904,11 @@ public class DetailsActivity extends Activity implements Rows.Listener {
             GridActivity.open(this, (Catalog.Item) o);
             return;
         }
+        if ("comment".equals(((Catalog.Item) o).type)) {
+            showComment((Catalog.Item) o);
+            return;
+        }
+        if ("guide".equals(((Catalog.Item) o).type)) return;
         if ("season".equals(((Catalog.Item) o).type) && ((Catalog.Item) o).season == -1) {
             showChart();
             return;

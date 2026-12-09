@@ -18,6 +18,8 @@ final class Keys {
     static final String SIMKL_ID = "simkl_id";
     /** Your Claude API key, for Picked by Claude and Trending for you. */
     static final String CLAUDE = "claude";
+    /** Optional Google Gemini key: Spotlight's "Ask" tile and AI picks. */
+    static final String GEMINI = "gemini";
 
     static Context app;
 
@@ -48,7 +50,7 @@ final class Keys {
 
     /** Cleans a key saved before {@link #set} trimmed extra words. */
     static void tidy() {
-        for (String k : new String[]{MDBLIST, OMDB, TMDB, TRAKT_ID, TRAKT_SECRET, SIMKL_ID, CLAUDE}) {
+        for (String k : new String[]{MDBLIST, OMDB, TMDB, TRAKT_ID, TRAKT_SECRET, SIMKL_ID, CLAUDE, GEMINI}) {
             String v = get(k);
             if (v.indexOf(' ') > 0) set(k, v);
         }
