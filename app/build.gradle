@@ -20,8 +20,8 @@ android {
         applicationId = 'com.konvar.tvhome.trakttest'
         minSdk = 26
         targetSdk = 36
-        versionCode = 45
-        versionName = '0.9.2-trakt-test9'
+        versionCode = 46
+        versionName = '0.9.2-trakt-test10'
         buildConfigField 'String', 'TRAKT_CLIENT_ID', "\"${localProps.getProperty('TRAKT_CLIENT_ID', '')}\""
         buildConfigField 'String', 'TRAKT_CLIENT_SECRET', "\"${localProps.getProperty('TRAKT_CLIENT_SECRET', '')}\""
         // Other tracking services, from the same file: Simkl (PIN sign-in) and the Nuvio account (Supabase).
